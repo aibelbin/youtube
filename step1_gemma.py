@@ -12,9 +12,9 @@ JOBS_DIR = os.path.join(BASE_DIR, "jobs")
 JOB_FILE = os.path.join(JOBS_DIR, "current_job.json")
 
 RSS_FEEDS = [
-    "https://feeds.feedburner.com/ourdailybread",
-    "https://www.desiringgod.org/articles.xml",
-    "https://www.gotquestions.org/rss.xml",
+    "https://www.biblegateway.com/votd/get/?format=atom&version=NIV",
+    "https://odb.org/feed/",
+    "https://www.desiringgod.org/blog.rss",
 ]
 
 

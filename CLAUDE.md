@@ -198,10 +198,9 @@ sudo apt install ffmpeg libavformat-dev libavcodec-dev libavdevice-dev \
 
 ## RSS Feed Sources
 
-- Bible Gateway verse of the day
-- Our Daily Bread devotional
-- YouVersion verse of the day
-- api.bible (public domain verses)
+- Bible Gateway verse of the day — `https://www.biblegateway.com/votd/get/?format=atom&version=NIV`
+- Our Daily Bread devotional — `https://odb.org/feed/`
+- Desiring God blog — `https://www.desiringgod.org/blog.rss`
 
 ---
 
