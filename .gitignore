@@ -1,0 +1,22 @@
+# Model weights (multi-GB files)
+models/
+sd1/
+
+# Generated outputs
+flux/*.png
+flux/*.mp4
+audio/*.wav
+output/*.mp4
+output/concat.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment
+.env
+*.egg-info/
+
+# Jobs (regenerated each run)
+jobs/current_job.json
