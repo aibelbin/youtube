@@ -27,7 +27,7 @@ def fetch_verses():
             for entry in feed.entries[:5]:
                 entries.append({
                     "title": entry.get("title", ""),
-                    "summary": entry.get("summary", "")[:300],
+                    "summary": entry.get("summary", ""),
                     "link": entry.get("link", ""),
                 })
         except Exception as e:
@@ -106,6 +106,11 @@ def validate_job(job):
         if field not in job:
             raise ValueError(f"Missing required field: {field}")
 
+    if not isinstance(job["captions"], list):
+        raise ValueError("captions must be a list")
+    if not isinstance(job["image_prompts"], list):
+        raise ValueError("image_prompts must be a list")
+
     if len(job["captions"]) != 5:
         raise ValueError(f"Expected 5 captions, got {len(job['captions'])}")
 
@@ -124,6 +129,7 @@ def main():
     response = ollama.generate(
         model="gemma4:e4b-it-q8_0",
         prompt=prompt,
+        format="json",
     )
 
     print("Step 1: Parsing LLM response...")
@@ -140,8 +146,14 @@ def main():
         response = ollama.generate(
             model="gemma4:e4b-it-q8_0",
             prompt=retry_prompt,
+            format="json",
         )
-        job = extract_json(response["response"])
+        try:
+            job = extract_json(response["response"])
+        except (json.JSONDecodeError, ValueError) as e:
+            print(f"  Retry also failed: {e}")
+            print("Error: Could not get valid JSON from Gemma after 2 attempts.")
+            sys.exit(1)
 
     validate_job(job)
 

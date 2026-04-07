@@ -81,6 +81,20 @@ class TestValidateJob:
         with pytest.raises(ValueError, match="Missing required field: reference"):
             validate_job(job)
 
+    def test_captions_not_list_raises(self):
+        from step1_gemma import validate_job
+        job = self._valid_job()
+        job["captions"] = "not a list"
+        with pytest.raises(ValueError, match="must be a list"):
+            validate_job(job)
+
+    def test_image_prompts_not_list_raises(self):
+        from step1_gemma import validate_job
+        job = self._valid_job()
+        job["image_prompts"] = "not a list"
+        with pytest.raises(ValueError, match="must be a list"):
+            validate_job(job)
+
     def test_wrong_caption_count_raises(self):
         from step1_gemma import validate_job
 
