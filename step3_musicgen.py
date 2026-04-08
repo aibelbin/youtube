@@ -21,14 +21,19 @@ def main():
 
     # Clean stale audio tracks
     os.makedirs(AUDIO_DIR, exist_ok=True)
-    for stale in glob.glob(os.path.join(AUDIO_DIR, "track_*.wav")):
+    for stale in glob.glob(os.path.join(AUDIO_DIR, "track*.wav")):
         os.remove(stale)
 
-    # Verify all job files exist before loading model
+    # Verify all job files exist and are valid before loading model
     for i in range(1, args.count + 1):
         job_file = os.path.join(JOBS_DIR, f"job_{i}.json")
         if not os.path.exists(job_file):
             print(f"Error: {job_file} not found. Run step1_gemma.py first.")
+            sys.exit(1)
+        with open(job_file) as f:
+            job = json.load(f)
+        if not job.get("music_prompt"):
+            print(f"Error: {job_file} missing 'music_prompt' key.")
             sys.exit(1)
 
     print("Step 3: Loading MusicGen model...")
