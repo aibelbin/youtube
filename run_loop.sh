@@ -14,6 +14,9 @@ log "Starting Ollama daemon..."
 ollama serve &
 OLLAMA_PID=$!
 
+# Ensure Ollama is killed when this script exits (container stop, error, etc.)
+trap 'log "Shutting down Ollama..."; kill $OLLAMA_PID 2>/dev/null || true' EXIT
+
 # Wait until Ollama API responds
 log "Waiting for Ollama to be ready..."
 until curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; do
@@ -73,11 +76,22 @@ BATCH=0
 
 while true; do
     BATCH=$((BATCH + 1))
-    TIMESTAMP=$(date '+%Y-%m-%dT%H-%M')
+    TIMESTAMP=$(date '+%Y-%m-%dT%H-%M-%S')-batch${BATCH}
 
     log "=========================================="
     log "BATCH ${BATCH} starting (timestamp: ${TIMESTAMP})"
     log "=========================================="
+
+    # Restart Ollama if it crashed
+    if ! kill -0 $OLLAMA_PID 2>/dev/null; then
+        log "Ollama daemon died. Restarting..."
+        ollama serve &
+        OLLAMA_PID=$!
+        until curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; do
+            sleep 2
+        done
+        log "Ollama restarted."
+    fi
 
     # Clean up temp files from previous batch
     log "Cleaning up temp files from previous batch..."
