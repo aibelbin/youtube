@@ -1,12 +1,14 @@
-"""Step 4: Assemble final YouTube Short — Ken Burns + captions + background music via FFmpeg."""
+"""Step 4: Assemble final YouTube Shorts — Ken Burns + captions + background music via FFmpeg."""
 
+import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-JOB_FILE = os.path.join(BASE_DIR, "jobs", "current_job.json")
+JOBS_DIR = os.path.join(BASE_DIR, "jobs")
 FLUX_DIR = os.path.join(BASE_DIR, "flux")
 AUDIO_DIR = os.path.join(BASE_DIR, "audio")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
@@ -21,13 +23,24 @@ EFFECTS = [
 ]
 
 
-def main():
-    print("Step 4: Loading job file...")
-    if not os.path.exists(JOB_FILE):
-        print(f"Error: {JOB_FILE} not found. Run step1_gemma.py first.")
-        sys.exit(1)
+def get_job_paths(base_dir, job_idx):
+    """Return all file paths for a given job index."""
+    return {
+        "job_file": os.path.join(base_dir, "jobs", f"job_{job_idx}.json"),
+        "flux_dir": os.path.join(base_dir, "flux", f"job_{job_idx}"),
+        "audio_file": os.path.join(base_dir, "audio", f"track_{job_idx}.wav"),
+        "job_output_dir": os.path.join(base_dir, "output", f"job_{job_idx}"),
+        "final_output": os.path.join(base_dir, "output", f"final_short_{job_idx}.mp4"),
+    }
 
-    with open(JOB_FILE) as f:
+
+def assemble_video(job_idx):
+    """Assemble one final video for the given job index."""
+    paths = get_job_paths(BASE_DIR, job_idx)
+
+    print(f"\nStep 4: Assembling video {job_idx}...")
+
+    with open(paths["job_file"]) as f:
         job = json.load(f)
 
     captions = job["captions"]
@@ -35,26 +48,23 @@ def main():
         print(f"Error: Expected 5 captions, got {len(captions)}")
         sys.exit(1)
 
-    # Verify all 5 images exist
     for i in range(1, 6):
-        img = os.path.join(FLUX_DIR, f"flux_scene{i}.png")
+        img = os.path.join(paths["flux_dir"], f"scene_{i}.png")
         if not os.path.exists(img):
             print(f"Error: Missing image {img}")
             sys.exit(1)
 
-    # Verify audio exists
-    audio_file = os.path.join(AUDIO_DIR, "track.wav")
-    if not os.path.exists(audio_file):
-        print(f"Error: Missing audio {audio_file}")
+    if not os.path.exists(paths["audio_file"]):
+        print(f"Error: Missing audio {paths['audio_file']}")
         sys.exit(1)
 
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    os.makedirs(paths["job_output_dir"], exist_ok=True)
 
     # Phase 1: Generate individual clips with Ken Burns + captions
     clips = []
     for i in range(5):
-        image = os.path.join(FLUX_DIR, f"flux_scene{i + 1}.png")
-        clip_path = os.path.join(OUTPUT_DIR, f"clip_{i + 1}.mp4")
+        image = os.path.join(paths["flux_dir"], f"scene_{i + 1}.png")
+        clip_path = os.path.join(paths["job_output_dir"], f"clip_{i + 1}.mp4")
         clips.append(clip_path)
 
         safe_caption = captions[i].replace("'", "\\'")
@@ -83,22 +93,22 @@ def main():
             clip_path,
         ]
 
-        print(f"Step 4: Generating clip {i + 1}/5...")
+        print(f"  Generating clip {i + 1}/5...")
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
             print(f"Error: FFmpeg failed for clip {i + 1}")
             print(result.stderr)
             sys.exit(1)
 
-    # Phase 2: Write concat demuxer file
-    concat_file = os.path.join(OUTPUT_DIR, "concat.txt")
+    # Phase 2: Concat demuxer file
+    concat_file = os.path.join(paths["job_output_dir"], "concat.txt")
     with open(concat_file, "w") as f:
         for clip in clips:
             f.write(f"file '{clip}'\n")
 
-    # Phase 3: Concatenate all clips
-    joined = os.path.join(OUTPUT_DIR, "joined.mp4")
-    print("Step 4: Concatenating clips...")
+    # Phase 3: Concatenate clips
+    joined = os.path.join(paths["job_output_dir"], "joined.mp4")
+    print("  Concatenating clips...")
     result = subprocess.run([
         "ffmpeg", "-y",
         "-f", "concat", "-safe", "0",
@@ -107,17 +117,16 @@ def main():
         joined,
     ], capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"Error: FFmpeg concat failed")
+        print("Error: FFmpeg concat failed")
         print(result.stderr)
         sys.exit(1)
 
     # Phase 4: Mix background music at 30% volume with fade in/out
-    final = os.path.join(OUTPUT_DIR, "final_short.mp4")
-    print("Step 4: Mixing background music...")
+    print("  Mixing background music...")
     result = subprocess.run([
         "ffmpeg", "-y",
         "-i", joined,
-        "-i", audio_file,
+        "-i", paths["audio_file"],
         "-filter_complex",
         "[1:a]volume=0.3,afade=t=in:d=2,afade=t=out:st=23:d=2[music]",
         "-map", "0:v",
@@ -126,14 +135,39 @@ def main():
         "-c:a", "aac",
         "-b:a", "192k",
         "-shortest",
-        final,
+        paths["final_output"],
     ], capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"Error: FFmpeg audio mix failed")
+        print("Error: FFmpeg audio mix failed")
         print(result.stderr)
         sys.exit(1)
 
-    print(f"\nStep 4: Done! Final video: {final}")
+    print(f"  Done: {paths['final_output']}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--count", type=int, default=1)
+    args = parser.parse_args()
+
+    # Clean stale output dirs and final videos
+    if os.path.exists(OUTPUT_DIR):
+        for stale in os.listdir(OUTPUT_DIR):
+            stale_path = os.path.join(OUTPUT_DIR, stale)
+            if os.path.isdir(stale_path) and stale.startswith("job_"):
+                shutil.rmtree(stale_path)
+            elif stale.startswith("final_short_") and stale.endswith(".mp4"):
+                os.remove(stale_path)
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    for i in range(1, args.count + 1):
+        assemble_video(i)
+
+    print(f"\nStep 4: Done. Assembled {args.count} video(s).")
+    for i in range(1, args.count + 1):
+        paths = get_job_paths(BASE_DIR, i)
+        print(f"  Video {i}: {paths['final_output']}")
 
 
 if __name__ == "__main__":
