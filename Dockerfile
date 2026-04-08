@@ -79,7 +79,7 @@ RUN pip3 install --no-cache-dir --break-system-packages \
     demucs \
     librosa \
     torchmetrics \
-    xformers
+    lameenc
 RUN pip3 install --no-cache-dir --break-system-packages --no-deps audiocraft
 
 # Remaining pipeline dependencies
