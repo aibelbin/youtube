@@ -25,11 +25,17 @@ def main():
             if os.path.isdir(stale_path) and stale.startswith("job_"):
                 shutil.rmtree(stale_path)
 
-    # Verify all job files exist before loading the model
+    # Verify all job files exist and are valid before loading the model
     for i in range(1, args.count + 1):
         job_file = os.path.join(JOBS_DIR, f"job_{i}.json")
         if not os.path.exists(job_file):
             print(f"Error: {job_file} not found. Run step1_gemma.py first.")
+            sys.exit(1)
+        with open(job_file) as f:
+            job = json.load(f)
+        prompts = job.get("image_prompts", [])
+        if len(prompts) != 5:
+            print(f"Error: {job_file} has {len(prompts)} image_prompts, expected 5.")
             sys.exit(1)
 
     print("Step 2: Loading FLUX Schnell model...")
