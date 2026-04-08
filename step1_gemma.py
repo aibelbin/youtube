@@ -1,15 +1,16 @@
 """Step 1: Fetch Bible verses from RSS feeds and generate devotional content via Gemma 4."""
 
+import argparse
 import feedparser
-import ollama
+import glob
 import json
+import ollama
 import os
 import re
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 JOBS_DIR = os.path.join(BASE_DIR, "jobs")
-JOB_FILE = os.path.join(JOBS_DIR, "current_job.json")
 
 RSS_FEEDS = [
     "https://www.biblegateway.com/votd/get/?format=atom&version=NIV",
@@ -40,12 +41,17 @@ def fetch_verses():
     return entries
 
 
-def build_prompt(entries):
+def build_prompt(entries, used_references=None):
     """Build prompt for Gemma 4 to select a verse and generate content."""
     entries_text = "\n".join(
         f"- {e['title']}: {e['summary'][:200]}"
         for e in entries
     )
+
+    exclusion = ""
+    if used_references:
+        refs = ", ".join(used_references)
+        exclusion = f"\n\nDo NOT select any of these already-used references: {refs}. Choose a completely different verse."
 
     return f"""You are a devotional content creator for YouTube Shorts. Below are today's Bible-related articles and devotionals.
 
@@ -81,17 +87,15 @@ RESPOND WITH ONLY THIS JSON (no other text):
     "RAW photo, [detailed scene 5], cinematic, photorealistic, masterpiece, 8k"
   ],
   "music_prompt": "calm orchestral music, peaceful devotional, soft strings, cinematic"
-}}"""
+}}{exclusion}"""
 
 
 def extract_json(text):
     """Extract JSON from LLM response, handling markdown fences."""
-    # Try to find JSON in markdown code block
     match = re.search(r'```(?:json)?\s*\n?(.*?)\n?```', text, re.DOTALL)
     if match:
         text = match.group(1).strip()
 
-    # Try to find JSON object
     match = re.search(r'\{.*\}', text, re.DOTALL)
     if match:
         return json.loads(match.group(0))
@@ -118,13 +122,9 @@ def validate_job(job):
         raise ValueError(f"Expected 5 image prompts, got {len(job['image_prompts'])}")
 
 
-def main():
-    print("Step 1: Fetching RSS feeds...")
-    entries = fetch_verses()
-    print(f"  Found {len(entries)} entries")
-
-    print("Step 1: Generating script with Gemma 4...")
-    prompt = build_prompt(entries)
+def generate_job(entries, used_references):
+    """Call Gemma and return a validated job dict. Retries once on JSON parse failure."""
+    prompt = build_prompt(entries, used_references)
 
     response = ollama.generate(
         model="gemma4:e4b-it-q8_0",
@@ -132,7 +132,6 @@ def main():
         format="json",
     )
 
-    print("Step 1: Parsing LLM response...")
     try:
         job = extract_json(response["response"])
     except (json.JSONDecodeError, ValueError) as e:
@@ -148,21 +147,45 @@ def main():
             prompt=retry_prompt,
             format="json",
         )
-        try:
-            job = extract_json(response["response"])
-        except (json.JSONDecodeError, ValueError) as e:
-            print(f"  Retry also failed: {e}")
-            print("Error: Could not get valid JSON from Gemma after 2 attempts.")
-            sys.exit(1)
+        job = extract_json(response["response"])
 
     validate_job(job)
+    return job
 
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--count", type=int, default=1, help="Number of job files to generate")
+    args = parser.parse_args()
+
+    # Clean stale job files from previous runs
     os.makedirs(JOBS_DIR, exist_ok=True)
-    with open(JOB_FILE, "w") as f:
-        json.dump(job, f, indent=2)
+    for stale in glob.glob(os.path.join(JOBS_DIR, "job_*.json")):
+        os.remove(stale)
 
-    print(f"Step 1: Saved job to {JOB_FILE}")
-    print(f"  Verse: {job['reference']} — {job['selected_verse'][:60]}...")
+    print("Step 1: Fetching RSS feeds...")
+    entries = fetch_verses()
+    print(f"  Found {len(entries)} entries")
+
+    used_references = []
+    for i in range(1, args.count + 1):
+        print(f"\nStep 1: Generating script {i}/{args.count} with Gemma 4...")
+        try:
+            job = generate_job(entries, used_references)
+        except (json.JSONDecodeError, ValueError) as e:
+            print(f"Error: Could not get valid JSON from Gemma after 2 attempts for job {i}: {e}")
+            sys.exit(1)
+
+        used_references.append(job["reference"])
+
+        job_file = os.path.join(JOBS_DIR, f"job_{i}.json")
+        with open(job_file, "w") as f:
+            json.dump(job, f, indent=2)
+
+        print(f"  Saved {job_file}")
+        print(f"  Verse: {job['reference']} — {job['selected_verse'][:60]}...")
+
+    print(f"\nStep 1: Done. Generated {args.count} job file(s).")
 
 
 if __name__ == "__main__":

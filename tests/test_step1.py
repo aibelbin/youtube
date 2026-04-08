@@ -126,3 +126,32 @@ class TestBuildPrompt:
         assert "Daily Bread: Psalm 23" in prompt
         assert "John 3:16 Reflection" in prompt
         assert "selected_verse" in prompt  # JSON template is in prompt
+
+
+def test_build_prompt_no_exclusions():
+    """build_prompt with empty used_references has no exclusion line."""
+    from step1_gemma import build_prompt
+
+    entries = [{"title": "Test", "summary": "Summary text", "link": "http://example.com"}]
+    prompt = build_prompt(entries, used_references=[])
+    assert "Do NOT select" not in prompt
+
+
+def test_build_prompt_with_exclusions():
+    """build_prompt includes exclusion instruction when references are provided."""
+    from step1_gemma import build_prompt
+
+    entries = [{"title": "Test", "summary": "Summary text", "link": "http://example.com"}]
+    prompt = build_prompt(entries, used_references=["John 3:16", "Psalm 23:1"])
+    assert "Do NOT select" in prompt
+    assert "John 3:16" in prompt
+    assert "Psalm 23:1" in prompt
+
+
+def test_build_prompt_exclusions_at_end():
+    """Exclusion instruction appears after the JSON template."""
+    from step1_gemma import build_prompt
+
+    entries = [{"title": "Test", "summary": "Summary text", "link": "http://example.com"}]
+    prompt = build_prompt(entries, used_references=["Romans 8:28"])
+    assert prompt.index("Do NOT select") > prompt.index("music_prompt")
