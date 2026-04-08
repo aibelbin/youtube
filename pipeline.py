@@ -13,6 +13,7 @@ Usage:
 import argparse
 import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -29,7 +30,10 @@ STEPS = [
 def infer_count_from_jobs(base_dir):
     """Return number of existing job_N.json files, or 1 if none found."""
     pattern = os.path.join(base_dir, "jobs", "job_*.json")
-    found = glob.glob(pattern)
+    found = [
+        f for f in glob.glob(pattern)
+        if re.match(r"job_\d+\.json$", os.path.basename(f))
+    ]
     return len(found) if found else 1
 
 
