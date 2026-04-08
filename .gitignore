@@ -20,3 +20,6 @@ __pycache__/
 
 # Jobs (regenerated each run)
 jobs/current_job.json
+
+# Git worktrees
+.worktrees/
