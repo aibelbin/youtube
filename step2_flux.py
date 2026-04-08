@@ -1,31 +1,36 @@
-"""Step 2: Generate 5 biblical scene images using FLUX Schnell from job JSON prompts."""
+"""Step 2: Generate 5 biblical scene images per job using FLUX Schnell."""
 
+import argparse
 import json
 import os
+import shutil
 import sys
 from stable_diffusion_cpp import StableDiffusion
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-JOB_FILE = os.path.join(BASE_DIR, "jobs", "current_job.json")
+JOBS_DIR = os.path.join(BASE_DIR, "jobs")
 FLUX_DIR = os.path.join(BASE_DIR, "flux")
 MODELS_DIR = os.path.join(BASE_DIR, "models", "flux")
 
 
 def main():
-    print("Step 2: Loading job file...")
-    if not os.path.exists(JOB_FILE):
-        print(f"Error: {JOB_FILE} not found. Run step1_gemma.py first.")
-        sys.exit(1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--count", type=int, default=1)
+    args = parser.parse_args()
 
-    with open(JOB_FILE) as f:
-        job = json.load(f)
+    # Clean stale flux job dirs
+    if os.path.exists(FLUX_DIR):
+        for stale in os.listdir(FLUX_DIR):
+            stale_path = os.path.join(FLUX_DIR, stale)
+            if os.path.isdir(stale_path) and stale.startswith("job_"):
+                shutil.rmtree(stale_path)
 
-    prompts = job["image_prompts"]
-    if len(prompts) != 5:
-        print(f"Error: Expected 5 image prompts, got {len(prompts)}")
-        sys.exit(1)
-
-    os.makedirs(FLUX_DIR, exist_ok=True)
+    # Verify all job files exist before loading the model
+    for i in range(1, args.count + 1):
+        job_file = os.path.join(JOBS_DIR, f"job_{i}.json")
+        if not os.path.exists(job_file):
+            print(f"Error: {job_file} not found. Run step1_gemma.py first.")
+            sys.exit(1)
 
     print("Step 2: Loading FLUX Schnell model...")
     sd = StableDiffusion(
@@ -36,32 +41,40 @@ def main():
         verbose=True,
     )
 
-    for i, prompt in enumerate(prompts):
-        print(f"\nStep 2: Generating image {i + 1}/5...")
-        images = sd.generate_image(
-            prompt=prompt,
-            negative_prompt="cartoon, anime, blurry, ugly, watermark, low quality, deformed, text, logo, oversaturated",
-            width=576,
-            height=1024,
-            sample_steps=8,
-            cfg_scale=1.0,
-            guidance=3.5,
-            sample_method="euler",
-            scheduler="discrete",
-            seed=42 + i,
-            slg_scale=0.5,
-            skip_layers=[7, 8, 9],
-            skip_layer_start=0.01,
-            skip_layer_end=0.2,
-            vae_tiling=False,
-            upscale_factor=1,
-        )
+    for i in range(1, args.count + 1):
+        job_file = os.path.join(JOBS_DIR, f"job_{i}.json")
+        with open(job_file) as f:
+            job = json.load(f)
 
-        output_path = os.path.join(FLUX_DIR, f"flux_scene{i + 1}.png")
-        images[0].save(output_path)
-        print(f"  Saved {output_path}")
+        job_flux_dir = os.path.join(FLUX_DIR, f"job_{i}")
+        os.makedirs(job_flux_dir, exist_ok=True)
 
-    print("\nStep 2: All 5 images generated.")
+        print(f"\nStep 2: Generating images for job {i}/{args.count}...")
+        for j, prompt in enumerate(job["image_prompts"]):
+            print(f"  Image {j + 1}/5...")
+            images = sd.generate_image(
+                prompt=prompt,
+                negative_prompt="cartoon, anime, blurry, ugly, watermark, low quality, deformed, text, logo, oversaturated",
+                width=576,
+                height=1024,
+                sample_steps=8,
+                cfg_scale=1.0,
+                guidance=3.5,
+                sample_method="euler",
+                scheduler="discrete",
+                seed=42 + (i * 10) + j,
+                slg_scale=0.5,
+                skip_layers=[7, 8, 9],
+                skip_layer_start=0.01,
+                skip_layer_end=0.2,
+                vae_tiling=False,
+                upscale_factor=1,
+            )
+            output_path = os.path.join(job_flux_dir, f"scene_{j + 1}.png")
+            images[0].save(output_path)
+            print(f"  Saved {output_path}")
+
+    print(f"\nStep 2: All images generated for {args.count} job(s).")
 
 
 if __name__ == "__main__":
