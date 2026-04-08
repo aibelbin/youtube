@@ -8,9 +8,6 @@ import subprocess
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-JOBS_DIR = os.path.join(BASE_DIR, "jobs")
-FLUX_DIR = os.path.join(BASE_DIR, "flux")
-AUDIO_DIR = os.path.join(BASE_DIR, "audio")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 
 # Ken Burns effects — alternating zoom/pan for visual variety
@@ -39,6 +36,10 @@ def assemble_video(job_idx):
     paths = get_job_paths(BASE_DIR, job_idx)
 
     print(f"\nStep 4: Assembling video {job_idx}...")
+
+    if not os.path.exists(paths["job_file"]):
+        print(f"Error: Missing job file {paths['job_file']}")
+        sys.exit(1)
 
     with open(paths["job_file"]) as f:
         job = json.load(f)
